@@ -1,0 +1,5 @@
+```gitignore
+*.sql
+!audit.sql
+.DS_Store
+Thumbs.db
