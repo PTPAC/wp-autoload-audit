@@ -4,8 +4,8 @@
 -- 1. Peso total das opções carregadas automaticamente (compatível com WP < 6.6 e WP >= 6.6)
 SELECT
     COUNT(*) AS autoload_rows,
-    ROUND(SUM(OCTET_LENGTH(option_value)) / 1024, 2) AS total_kb,
-    ROUND(SUM(OCTET_LENGTH(option_value)) / 1024 / 1024, 2) AS total_mb
+    ROUND(COALESCE(SUM(OCTET_LENGTH(option_value)), 0) / 1024, 2) AS total_kb,
+    ROUND(COALESCE(SUM(OCTET_LENGTH(option_value)), 0) / 1024 / 1024, 2) AS total_mb
 FROM wp_options
 WHERE autoload IN ('yes', 'on', 'auto', 'auto-on');
 
@@ -13,7 +13,7 @@ WHERE autoload IN ('yes', 'on', 'auto', 'auto-on');
 SELECT
     autoload,
     COUNT(*) AS total_rows,
-    ROUND(SUM(OCTET_LENGTH(option_value)) / 1024, 2) AS total_kb
+    ROUND(COALESCE(SUM(OCTET_LENGTH(option_value)), 0) / 1024, 2) AS total_kb
 FROM wp_options
 GROUP BY autoload
 ORDER BY total_kb DESC;
@@ -28,12 +28,13 @@ WHERE autoload IN ('yes', 'on', 'auto', 'auto-on')
 ORDER BY OCTET_LENGTH(option_value) DESC
 LIMIT 20;
 
--- 4. Contagem e peso real de transientes expirados
+-- 4. Contagem e peso real de transientes expirados (inclui timeouts órfãos)
 SELECT
     COUNT(a.option_id) AS expired_transients,
-    ROUND(SUM(OCTET_LENGTH(a.option_value) + OCTET_LENGTH(b.option_value)) / 1024, 2) AS total_kb
+    ROUND(COALESCE(SUM(OCTET_LENGTH(a.option_value) + COALESCE(OCTET_LENGTH(b.option_value), 0)), 0) / 1024, 2) AS total_kb
 FROM wp_options a
-INNER JOIN wp_options b
-    ON b.option_name = REPLACE(a.option_name, '_transient_timeout_', '_transient_')
+LEFT JOIN wp_options b
+    ON b.option_name = CONCAT('_transient_', SUBSTRING(a.option_name, 20))
 WHERE a.option_name LIKE '\_transient\_timeout\_%'
+  AND a.option_value REGEXP '^[0-9]+$'
   AND CAST(a.option_value AS UNSIGNED) < UNIX_TIMESTAMP();
